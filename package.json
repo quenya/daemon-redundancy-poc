@@ -1,0 +1,24 @@
+{
+  "name": "daemon-redundancy-poc",
+  "version": "1.0.0",
+  "description": "외부 메시징 솔루션(RabbitMQ)을 통한 Active/Standby 구조의 데몬 이중화 시스템 POC",
+  "main": "demo-server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quenya/daemon-redundancy-poc.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/quenya/daemon-redundancy-poc/issues"
+  },
+  "homepage": "https://github.com/quenya/daemon-redundancy-poc#readme",
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

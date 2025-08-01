@@ -1,0 +1,28 @@
+package com.example.ft_daemon.repository;
+
+import com.example.ft_daemon.model.ProcessedMessage;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Repository
+public interface ProcessedMessageRepository extends JpaRepository<ProcessedMessage, Long> {
+
+    @Query("SELECT COUNT(p) FROM ProcessedMessage p WHERE p.processedBy = ?1")
+    long countByProcessedBy(String instanceId);
+
+    @Query("SELECT COUNT(p) FROM ProcessedMessage p WHERE p.processedAt >= ?1")
+    long countRecentMessages(LocalDateTime since);
+
+    @Query("SELECT p FROM ProcessedMessage p ORDER BY p.processedAt DESC")
+    List<ProcessedMessage> findRecentMessages();
+
+    @Query("SELECT COUNT(p) FROM ProcessedMessage p WHERE p.status = 'SUCCESS' AND p.processedAt >= ?1")
+    long countSuccessfulMessages(LocalDateTime since);
+
+    @Query("SELECT COUNT(p) FROM ProcessedMessage p WHERE p.status = 'FAILED' AND p.processedAt >= ?1")
+    long countFailedMessages(LocalDateTime since);
+}

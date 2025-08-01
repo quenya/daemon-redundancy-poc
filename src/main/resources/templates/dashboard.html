@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daemon 모니터링 대시보드</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .status-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            border-left: 4px solid #667eea;
+        }
+        .status-card h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        .active { background-color: #4CAF50; }
+        .standby { background-color: #FF9800; }
+        .unknown { background-color: #757575; }
+        .healthy { color: #4CAF50; }
+        .unhealthy { color: #f44336; }
+        .messages-section {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .message-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .message-item:last-child {
+            border-bottom: none;
+        }
+        .success { color: #4CAF50; }
+        .failed { color: #f44336; }
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        .stat-box {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .stat-number {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+        }
+        .refresh-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+        .refresh-btn:hover {
+            background: #5a6fd8;
+        }
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            color: white;
+            font-weight: bold;
+        }
+        .connected { background-color: #4CAF50; }
+        .disconnected { background-color: #f44336; }
+    </style>
+</head>
+<body>
+    <div class="connection-status" id="connectionStatus">연결 중...</div>
+
+    <div class="container">
+        <div class="header">
+            <h1>🚀 Daemon 이중화 모니터링 대시보드</h1>
+            <p>실시간 daemon 상태 및 메시지 처리 현황</p>
+        </div>
+
+        <button class="refresh-btn" onclick="refreshData()">🔄 수동 새로고침</button>
+
+        <div class="status-grid">
+            <div class="status-card">
+                <h3>📊 Daemon 상태</h3>
+                <div id="daemonStatus">
+                    <p><strong>Instance ID:</strong> <span id="instanceId">-</span></p>
+                    <p><strong>Instance Name:</strong> <span id="instanceName">-</span></p>
+                    <p><strong>역할:</strong> <span class="status-indicator" id="roleIndicator"></span><span id="role">-</span></p>
+                    <p><strong>상태:</strong> <span id="health">-</span></p>
+                    <p><strong>가동 시간:</strong> <span id="uptime">-</span></p>
+                    <p><strong>마지막 하트비트:</strong> <span id="lastHeartbeat">-</span></p>
+                </div>
+            </div>
+
+            <div class="status-card">
+                <h3>💾 시스템 연결 상태</h3>
+                <div id="systemStatus">
+                    <p><strong>Consul:</strong> <span id="consulStatus">-</span></p>
+                    <p><strong>RabbitMQ:</strong> <span id="rabbitMqStatus">-</span></p>
+                    <p><strong>Database:</strong> <span id="databaseStatus">-</span></p>
+                </div>
+            </div>
+
+            <div class="status-card">
+                <h3>📈 메시지 처리 통계</h3>
+                <div id="messageStats">
+                    <p><strong>총 처리 메시지:</strong> <span id="totalMessages">-</span></p>
+                </div>
+                <div class="stats-row">
+                    <div class="stat-box">
+                        <div class="stat-number" id="hourlyMessages">-</div>
+                        <div>지난 1시간</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-number" id="dailyMessages">-</div>
+                        <div>지난 24시간</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="messages-section">
+            <h3>📝 최근 처리된 메시지</h3>
+            <div id="recentMessages">
+                <p>메시지 로딩 중...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let websocket;
+        let isConnected = false;
+
+        function initWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/monitoring`;
+
+            websocket = new WebSocket(wsUrl);
+
+            websocket.onopen = function() {
+                isConnected = true;
+                updateConnectionStatus(true);
+                console.log('WebSocket 연결됨');
+            };
+
+            websocket.onmessage = function(event) {
+                const status = JSON.parse(event.data);
+                updateDashboard(status);
+            };
+
+            websocket.onclose = function() {
+                isConnected = false;
+                updateConnectionStatus(false);
+                console.log('WebSocket 연결 끊김');
+                // 5초 후 재연결 시도
+                setTimeout(initWebSocket, 5000);
+            };
+
+            websocket.onerror = function(error) {
+                console.error('WebSocket 오류:', error);
+                updateConnectionStatus(false);
+            };
+        }
+
+        function updateConnectionStatus(connected) {
+            const statusElement = document.getElementById('connectionStatus');
+            if (connected) {
+                statusElement.textContent = '🟢 실시간 연결됨';
+                statusElement.className = 'connection-status connected';
+            } else {
+                statusElement.textContent = '🔴 연결 끊김';
+                statusElement.className = 'connection-status disconnected';
+            }
+        }
+
+        function updateDashboard(status) {
+            // Daemon 상태 업데이트
+            document.getElementById('instanceId').textContent = status.instanceId || '-';
+            document.getElementById('instanceName').textContent = status.instanceName || '-';
+            document.getElementById('role').textContent = status.role || '-';
+            document.getElementById('totalMessages').textContent = status.processedMessages || 0;
+
+            // 역할 표시기 색상 업데이트
+            const roleIndicator = document.getElementById('roleIndicator');
+            const roleClass = status.role ? status.role.toLowerCase() : 'unknown';
+            roleIndicator.className = 'status-indicator ' + roleClass;
+
+            // 건강 상태 업데이트
+            const healthElement = document.getElementById('health');
+            healthElement.textContent = status.healthy ? '정상' : '비정상';
+            healthElement.className = status.healthy ? 'healthy' : 'unhealthy';
+
+            // 가동 시간 포맷팅
+            if (status.uptime !== undefined && status.uptime !== null) {
+                const hours = Math.floor(status.uptime / 3600);
+                const minutes = Math.floor((status.uptime % 3600) / 60);
+                const seconds = Math.floor(status.uptime % 60);
+                document.getElementById('uptime').textContent = `${hours}h ${minutes}m ${seconds}s`;
+            }
+
+            // 마지막 하트비트
+            if (status.lastHeartbeat) {
+                document.getElementById('lastHeartbeat').textContent =
+                    new Date(status.lastHeartbeat).toLocaleString();
+            }
+
+            // 시스템 상태 업데이트 (상태에 따른 색상 적용)
+            updateSystemStatus('consulStatus', status.consulStatus);
+            updateSystemStatus('rabbitMqStatus', status.rabbitMqStatus);
+            updateSystemStatus('databaseStatus', status.databaseStatus);
+        }
+
+        function updateSystemStatus(elementId, status) {
+            const element = document.getElementById(elementId);
+            element.textContent = status || '-';
+            
+            // 상태에 따른 색상 적용
+            element.className = '';
+            if (status === 'CONNECTED') {
+                element.className = 'healthy';
+            } else if (status === 'DISCONNECTED') {
+                element.className = 'unhealthy';
+            }
+        }
+
+        async function loadStatistics() {
+            try {
+                const response = await fetch('/api/monitoring/statistics');
+                const stats = await response.json();
+
+                document.getElementById('hourlyMessages').textContent = stats.lastHour || 0;
+                document.getElementById('dailyMessages').textContent = stats.lastDay || 0;
+            } catch (error) {
+                console.error('통계 로딩 실패:', error);
+            }
+        }
+
+        async function loadRecentMessages() {
+            try {
+                const response = await fetch('/api/monitoring/messages/recent?limit=10');
+                const messages = await response.json();
+
+                const messagesContainer = document.getElementById('recentMessages');
+                if (messages.length === 0) {
+                    messagesContainer.innerHTML = '<p>처리된 메시지가 없습니다.</p>';
+                    return;
+                }
+
+                const messagesHtml = messages.map(msg => `
+                    <div class="message-item">
+                        <div>
+                            <strong>ID:</strong> ${msg.messageId}<br>
+                            <strong>내용:</strong> ${msg.content}<br>
+                            <small>처리자: ${msg.processedBy}</small>
+                        </div>
+                        <div>
+                            <span class="${msg.status.toLowerCase()}">${msg.status}</span><br>
+                            <small>${new Date(msg.processedAt).toLocaleString()}</small>
+                        </div>
+                    </div>
+                `).join('');
+
+                messagesContainer.innerHTML = messagesHtml;
+            } catch (error) {
+                console.error('메시지 로딩 실패:', error);
+                document.getElementById('recentMessages').innerHTML = '<p>메시지 로딩 실패</p>';
+            }
+        }
+
+        function refreshData() {
+            loadStatistics();
+            loadRecentMessages();
+        }
+
+        // 페이지 로드 시 초기화
+        window.onload = function() {
+            initWebSocket();
+            refreshData();
+
+            // 30초마다 통계 및 메시지 새로고침
+            setInterval(refreshData, 30000);
+        };
+    </script>
+</body>
+</html>
+
